@@ -10,6 +10,19 @@
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
+<div id="vendorModeBar" class="vendor-mode-bar" style="display: none;">
+  <div class="w vendor-mode-bar-inner">
+    <div class="vendor-mode-info">
+      <strong>🛠️ Modo tendero activo</strong>
+      <span id="vendorSummaryText">0 artículos agotados · 0 ingredientes agotados</span>
+    </div>
+    <div class="vendor-mode-actions">
+      <button type="button" id="btnOpenIngredientsModal" class="btn-control">🥗 Ingredientes</button>
+      <button type="button" id="btnVendorEnableAll" class="btn-control">✅ Reactivar todo</button>
+      <button type="button" id="btnExitVendorMode" class="btn-control btn-vendor-exit">Salir</button>
+    </div>
+  </div>
+</div>
 <div class="a">
 <nav class="w nav">
   <a href="#" class="nav-logo"><img src="./assets/f3c8aa2cc32fa701da67b433ffea2d6d.svg" alt="Osly Me encanta"></a>
@@ -61,6 +74,37 @@
   </div>
 </header>
 
+<section class="w status-panel" aria-label="Horario de atención y monitoreo de pedidos">
+  <div class="status-grid">
+    <div class="status-card">
+      <div class="status-card-head">
+        <span class="status-title">🕒 Horario de atención</span>
+        <span class="status-badge" id="restaurantStatusBadge">Verificando...</span>
+      </div>
+      <div class="status-schedule">Todos los días · 6:00 a. m. a 11:00 p. m.</div>
+      <div class="status-clock-row">
+        <div class="status-clock" id="liveClock">--:--:--</div>
+        <div class="status-countdown" id="closingCountdown">Calculando...</div>
+      </div>
+    </div>
+
+    <div class="status-card">
+      <div class="status-card-head">
+        <span class="status-title">📦 Monitoreo de pedidos</span>
+        <span class="status-count-pill" id="ordersCountPill">0 / 10 recientes</span>
+      </div>
+      <div class="status-progress-track">
+        <div class="status-progress-bar" id="ordersProgressBar" style="width: 0%"></div>
+      </div>
+      <div class="status-monitor-msg" id="ordersMonitorMsg">Recibiendo pedidos normalmente.</div>
+    </div>
+  </div>
+
+  <div class="saturation-alert" id="saturationAlertBanner" style="display: none;" role="alert">
+    ⏳ <strong>Hay muchos pedidos en este momento:</strong> Por favor espera para ser atendido. Estamos procesando los pedidos actuales para evitar saturación.
+  </div>
+</section>
+
 <section id="carta" class="w carta">
   <div class="carta-head">
     <h2>La carta</h2>
@@ -84,6 +128,8 @@
     <a class="k" href="#helados">Helados</a>
     <a class="k" href="#bebidas">Bebidas</a>
   </div>
+
+  <div id="outOfStockIngredientsNotice" class="ingredients-alert-banner" style="display: none;" role="status"></div>
 
   <div class="carta-grid">
 
@@ -948,11 +994,12 @@
 
 <footer id="info" class="footer">
   <div class="w footer-inner">
-    <div>Cra. 9 #4-31, La Jagua de Ibirico, Cesar<br>Todos los días, 4:30 p. m. a 11 p. m. (por confirmar)<br>WhatsApp 312 784 8305</div>
+    <div>Cra. 9 #4-31, La Jagua de Ibirico, Cesar<br>Todos los días, 6:00 a. m. a 11:00 p. m.<br>WhatsApp 312 784 8305</div>
     <div class="footer-actions">
       <a class="b" href="https://wa.me/573127848305?text=Hola%20Osly%2C%20quiero%20hacer%20un%20pedido">Pedir por WhatsApp</a>
       <a class="b o" href="https://www.google.com/maps/search/?api=1&amp;query=Cra.+9+%234-31+La+Jagua+de+Ibirico+Cesar">Abrir en Google Maps</a>
       <a class="b o" href="https://www.instagram.com/oslymeencanta">@oslymeencanta</a>
+      <button type="button" id="btnToggleVendorMode" class="btn-control btn-vendor-entry">🛠️ Modo tendero</button>
     </div>
   </div>
 </footer>
@@ -1036,6 +1083,7 @@
 
         <!-- Ingredientes a agregar o quitar -->
         <div class="form-group">
+          <div id="modalOutOfStockIngredients" class="modal-ingredients-warning" style="display: none;"></div>
           <label for="customIngredients" class="form-label">
             <span class="form-label-icon">🥓</span>
             ¿Qué ingrediente quieres agregar o quitar? <small class="opt">(opcional)</small>
@@ -1346,6 +1394,26 @@
   <div class="img-lightbox-content">
     <img id="imageLightboxImg" src="" alt="" class="img-lightbox-img">
     <p id="imageLightboxCaption" class="img-lightbox-caption"></p>
+  </div>
+</div>
+
+<!-- ========================================== -->
+<!-- 6. MODAL: INGREDIENTES AGOTADOS (TENDERO)  -->
+<!-- ========================================== -->
+<div id="vendorIngredientsModal" class="order-modal-backdrop" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="vendorIngredientsModalTitle">
+  <div class="order-modal">
+    <div class="order-modal-header">
+      <div class="order-modal-badge" id="vendorIngredientsModalTitle">🥗 Ingredientes agotados</div>
+      <button type="button" class="order-modal-close" id="btnCloseVendorIngredientsModal" aria-label="Cerrar modal">&times;</button>
+    </div>
+    <div class="order-modal-scroll">
+      <p class="vendor-modal-desc">Toca cualquier ingrediente para marcarlo como <strong>agotado</strong> o <strong>disponible</strong>. Los clientes verán el aviso antes de hacer su pedido.</p>
+      <div id="vendorIngredientsGrid" class="vendor-ing-grid"></div>
+      <div class="vendor-add-ing-row">
+        <input type="text" id="vendorCustomIngredientInput" class="form-control form-control-sm" placeholder="Agregar otro ingrediente (ej: Aguacate)">
+        <button type="button" id="btnVendorAddIngredient" class="btn-ordenar">Agregar</button>
+      </div>
+    </div>
   </div>
 </div>
 

@@ -318,6 +318,17 @@ document.addEventListener('click', function(e) {
   // MODAL DE PERSONALIZACIÓN DEL PLATO
   // ==========================================
   function openCustomDishModal(dishEl) {
+    if (dishEl.classList.contains('is-sold-out')) {
+      showToast('🚫 Este artículo se encuentra agotado por el momento.');
+      return;
+    }
+    if (typeof window.oslyIsOrderLimitReached === 'function' && window.oslyIsOrderLimitReached()) {
+      var waitMsg = typeof window.oslyGetOrderWaitMessage === 'function'
+        ? window.oslyGetOrderWaitMessage()
+        : '⏳ Hay muchos pedidos en este momento. Por favor espera para ser atendido.';
+      showToast(waitMsg);
+      return;
+    }
     var titleEl = dishEl.querySelector('.item-head b');
     var priceEl = dishEl.querySelector('.item-head u');
     var descEl = dishEl.querySelector('.item-info small');
@@ -682,6 +693,14 @@ document.addEventListener('click', function(e) {
         return;
       }
 
+      if (typeof window.oslyIsOrderLimitReached === 'function' && window.oslyIsOrderLimitReached()) {
+        var waitMsg = typeof window.oslyGetOrderWaitMessage === 'function'
+          ? window.oslyGetOrderWaitMessage()
+          : 'Hay muchos pedidos en este momento. Por favor espera para ser atendido.';
+        showCartError(waitMsg);
+        return;
+      }
+
       var name = cartInputName ? cartInputName.value.trim() : '';
       if (!name) {
         showCartError('Por favor ingresa tu nombre para saber a quién entregarle el pedido.');
@@ -797,6 +816,11 @@ document.addEventListener('click', function(e) {
         if (cartWaDirectLink) cartWaDirectLink.href = waUrl;
       }
 
+      // Registrar pedido en el monitoreo diario
+      if (typeof window.oslyIncrementDailyOrders === 'function') {
+        window.oslyIncrementDailyOrders();
+      }
+
       // Vaciar carrito
       cart = [];
       saveCart();
@@ -891,4 +915,495 @@ document.addEventListener('click', function(e) {
       closeLightbox();
     }
   });
+})();
+
+// ==========================================
+// HORARIO DE ATENCIÓN (6 AM - 11 PM) Y MONITOREO POR LAPSO DE TIEMPO
+// ==========================================
+(function() {
+  var OPEN_HOUR = 6;    // 6:00 a. m.
+  var CLOSE_HOUR = 23;  // 11:00 p. m.
+  var TIME_WINDOW_MINUTES = 15;
+  var TIME_WINDOW_MS = TIME_WINDOW_MINUTES * 60 * 1000;
+  var MAX_ORDERS_IN_WINDOW = 10;
+  var ORDERS_TIMESTAMPS_KEY = 'osly_recent_order_timestamps';
+
+  var liveClockEl = document.getElementById('liveClock');
+  var closingCountdownEl = document.getElementById('closingCountdown');
+  var statusBadgeEl = document.getElementById('restaurantStatusBadge');
+
+  var ordersCountPillEl = document.getElementById('ordersCountPill');
+  var ordersProgressBarEl = document.getElementById('ordersProgressBar');
+  var ordersMonitorMsgEl = document.getElementById('ordersMonitorMsg');
+  var saturationAlertEl = document.getElementById('saturationAlertBanner');
+
+  function pad2(n) {
+    return n < 10 ? '0' + n : '' + n;
+  }
+
+  function format12hClock(date) {
+    var hours = date.getHours();
+    var mins = pad2(date.getMinutes());
+    var secs = pad2(date.getSeconds());
+    var ampm = hours >= 12 ? 'p. m.' : 'a. m.';
+    var h12 = hours % 12;
+    if (h12 === 0) h12 = 12;
+    return pad2(h12) + ':' + mins + ':' + secs + ' ' + ampm;
+  }
+
+  function formatDuration(totalSeconds) {
+    var hrs = Math.floor(totalSeconds / 3600);
+    var mins = Math.floor((totalSeconds % 3600) / 60);
+    var secs = totalSeconds % 60;
+    if (hrs > 0) {
+      return hrs + ' h ' + pad2(mins) + ' min ' + pad2(secs) + ' s';
+    }
+    return mins + ' min ' + pad2(secs) + ' s';
+  }
+
+  function updateClockAndSchedule() {
+    var now = new Date();
+    if (liveClockEl) {
+      liveClockEl.textContent = format12hClock(now);
+    }
+
+    var currentSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+    var openSec = OPEN_HOUR * 3600;
+    var closeSec = CLOSE_HOUR * 3600;
+    var isOpen = currentSec >= openSec && currentSec < closeSec;
+
+    if (statusBadgeEl) {
+      statusBadgeEl.classList.toggle('is-open', isOpen);
+      statusBadgeEl.classList.toggle('is-closed', !isOpen);
+      statusBadgeEl.textContent = isOpen ? '🟢 Abierto ahora' : '🔴 Cerrado';
+    }
+
+    if (closingCountdownEl) {
+      if (isOpen) {
+        var remaining = closeSec - currentSec;
+        closingCountdownEl.textContent = 'Faltan ' + formatDuration(remaining) + ' para cerrar';
+      } else {
+        var untilOpen = currentSec < openSec
+          ? (openSec - currentSec)
+          : ((24 * 3600 - currentSec) + openSec);
+        closingCountdownEl.textContent = 'Abrimos a las 6:00 a. m. (en ' + formatDuration(untilOpen) + ')';
+      }
+    }
+  }
+
+  function getRecentOrderTimestamps() {
+    var now = Date.now();
+    var list = [];
+    try {
+      var raw = localStorage.getItem(ORDERS_TIMESTAMPS_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          list = parsed.filter(function(ts) {
+            return typeof ts === 'number' && (now - ts) < TIME_WINDOW_MS;
+          });
+        }
+      }
+    } catch (e) {
+      list = [];
+    }
+    return list;
+  }
+
+  function saveRecentOrderTimestamps(list) {
+    try {
+      localStorage.setItem(ORDERS_TIMESTAMPS_KEY, JSON.stringify(list));
+    } catch (e) {}
+  }
+
+  function getRemainingWaitSeconds(list) {
+    if (!list || list.length < MAX_ORDERS_IN_WINDOW) return 0;
+    var oldest = list[0];
+    var waitMs = (oldest + TIME_WINDOW_MS) - Date.now();
+    return waitMs > 0 ? Math.ceil(waitMs / 1000) : 0;
+  }
+
+  function getWaitMessage(waitSec) {
+    return 'Hay muchos pedidos en este momento. Por favor espera ' +
+      formatDuration(waitSec) + ' para ser atendido.';
+  }
+
+  function updateOrdersMonitorUI() {
+    var recent = getRecentOrderTimestamps();
+    saveRecentOrderTimestamps(recent);
+
+    var count = recent.length;
+    var pct = Math.min(100, Math.round((count / MAX_ORDERS_IN_WINDOW) * 100));
+    var isFull = count >= MAX_ORDERS_IN_WINDOW;
+    var waitSec = getRemainingWaitSeconds(recent);
+
+    if (ordersCountPillEl) {
+      ordersCountPillEl.textContent = count + ' / ' + MAX_ORDERS_IN_WINDOW + ' (' + TIME_WINDOW_MINUTES + ' min)';
+    }
+    if (ordersProgressBarEl) {
+      ordersProgressBarEl.style.width = pct + '%';
+      ordersProgressBarEl.classList.toggle('is-warning', count >= Math.floor(MAX_ORDERS_IN_WINDOW * 0.7) && !isFull);
+      ordersProgressBarEl.classList.toggle('is-full', isFull);
+    }
+    if (saturationAlertEl) {
+      if (isFull) {
+        saturationAlertEl.innerHTML = '⏳ <strong>Hay muchos pedidos en este momento:</strong> Por favor espera <strong>' +
+          formatDuration(waitSec) + '</strong> para ser atendido y evitar saturación.';
+        saturationAlertEl.style.display = 'block';
+      } else {
+        saturationAlertEl.style.display = 'none';
+      }
+    }
+    if (ordersMonitorMsgEl) {
+      if (isFull) {
+        ordersMonitorMsgEl.textContent = '⏳ Demasiados pedidos en los últimos ' + TIME_WINDOW_MINUTES + ' min. Espera ' + formatDuration(waitSec) + ' para ser atendido.';
+      } else {
+        var left = MAX_ORDERS_IN_WINDOW - count;
+        ordersMonitorMsgEl.textContent = 'Recibiendo pedidos normalmente · ' + left + ' cupos en los últimos ' + TIME_WINDOW_MINUTES + ' min.';
+      }
+    }
+  }
+
+  window.oslyIsOrderLimitReached = function() {
+    var recent = getRecentOrderTimestamps();
+    return recent.length >= MAX_ORDERS_IN_WINDOW;
+  };
+
+  window.oslyGetOrderWaitMessage = function() {
+    var recent = getRecentOrderTimestamps();
+    var waitSec = getRemainingWaitSeconds(recent);
+    return getWaitMessage(waitSec);
+  };
+
+  window.oslyIncrementDailyOrders = function() {
+    var recent = getRecentOrderTimestamps();
+    recent.push(Date.now());
+    saveRecentOrderTimestamps(recent);
+    updateOrdersMonitorUI();
+  };
+
+  function tickAll() {
+    updateClockAndSchedule();
+    updateOrdersMonitorUI();
+  }
+
+  tickAll();
+  setInterval(tickAll, 1000);
+})();
+
+// ==========================================
+// MODO TENDERO: DESACTIVAR ARTÍCULOS E INGREDIENTES AGOTADOS
+// ==========================================
+(function() {
+  var VENDOR_PIN = '1234';
+  var DISABLED_ITEMS_KEY = 'osly_disabled_items';
+  var DISABLED_INGREDIENTS_KEY = 'osly_disabled_ingredients';
+  var CUSTOM_INGREDIENTS_KEY = 'osly_custom_ingredients';
+  var VENDOR_SESSION_KEY = 'osly_vendor_mode_active';
+
+  var DEFAULT_INGREDIENTS = [
+    'Tocineta', 'Queso cheddar', 'Queso costeño', 'Quesillo', 'Chorizo',
+    'Butifarra', 'Salchicha ranchera', 'Pollo desmechado', 'Carne de res',
+    'Maíz tierno', 'Piña', 'Champiñones', 'Papas francesas',
+    'Huevos de codorniz', 'Salsa tártara', 'Salsa chipotle'
+  ];
+
+  var vendorBar = document.getElementById('vendorModeBar');
+  var vendorSummaryText = document.getElementById('vendorSummaryText');
+  var btnToggleVendor = document.getElementById('btnToggleVendorMode');
+  var btnExitVendor = document.getElementById('btnExitVendorMode');
+  var btnOpenIngModal = document.getElementById('btnOpenIngredientsModal');
+  var btnEnableAll = document.getElementById('btnVendorEnableAll');
+
+  var outOfStockNotice = document.getElementById('outOfStockIngredientsNotice');
+  var modalOutOfStockNotice = document.getElementById('modalOutOfStockIngredients');
+
+  var ingModal = document.getElementById('vendorIngredientsModal');
+  var btnCloseIngModal = document.getElementById('btnCloseVendorIngredientsModal');
+  var ingGrid = document.getElementById('vendorIngredientsGrid');
+  var customIngInput = document.getElementById('vendorCustomIngredientInput');
+  var btnAddCustomIng = document.getElementById('btnVendorAddIngredient');
+
+  function readJsonArray(key) {
+    try {
+      var raw = localStorage.getItem(key);
+      if (!raw) return [];
+      var parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function writeJsonArray(key, arr) {
+    try {
+      localStorage.setItem(key, JSON.stringify(arr));
+    } catch (e) {}
+  }
+
+  function getDisabledItems() {
+    return readJsonArray(DISABLED_ITEMS_KEY);
+  }
+
+  function getDisabledIngredients() {
+    return readJsonArray(DISABLED_INGREDIENTS_KEY);
+  }
+
+  function getAllIngredients() {
+    var custom = readJsonArray(CUSTOM_INGREDIENTS_KEY);
+    var combined = DEFAULT_INGREDIENTS.slice();
+    custom.forEach(function(item) {
+      if (combined.indexOf(item) === -1) combined.push(item);
+    });
+    return combined;
+  }
+
+  function setVendorModeActive(active) {
+    document.body.classList.toggle('vendor-mode-active', active);
+    if (vendorBar) {
+      vendorBar.style.display = active ? 'block' : 'none';
+    }
+    try {
+      if (active) sessionStorage.setItem(VENDOR_SESSION_KEY, '1');
+      else sessionStorage.removeItem(VENDOR_SESSION_KEY);
+    } catch (e) {}
+  }
+
+  function initMenuItemsForVendor() {
+    document.querySelectorAll('section#carta details.m').forEach(function(cat) {
+      var catId = cat.id || 'cat';
+      cat.querySelectorAll('li').forEach(function(li) {
+        var titleEl = li.querySelector('.item-head b');
+        var rawName = titleEl ? titleEl.textContent.trim() : 'item';
+        li.setAttribute('data-item-key', catId + '::' + rawName);
+
+        var actions = li.querySelector('.item-actions');
+        if (actions && !actions.querySelector('.btn-vendor-toggle')) {
+          var toggleBtn = document.createElement('button');
+          toggleBtn.type = 'button';
+          toggleBtn.className = 'btn-vendor-toggle';
+          actions.appendChild(toggleBtn);
+        }
+      });
+    });
+  }
+
+  function applyVendorState() {
+    var disabledItems = getDisabledItems();
+    var disabledIngs = getDisabledIngredients();
+
+    document.querySelectorAll('section#carta details.m li').forEach(function(li) {
+      var key = li.getAttribute('data-item-key');
+      var isSoldOut = disabledItems.indexOf(key) !== -1;
+      li.classList.toggle('is-sold-out', isSoldOut);
+
+      var head = li.querySelector('.item-head');
+      if (head) {
+        var existingPill = head.querySelector('.sold-out-pill');
+        if (isSoldOut && !existingPill) {
+          var pill = document.createElement('span');
+          pill.className = 'sold-out-pill';
+          pill.textContent = '🚫 Agotado';
+          var titleEl = head.querySelector('b');
+          if (titleEl) titleEl.appendChild(pill);
+        } else if (!isSoldOut && existingPill) {
+          existingPill.remove();
+        }
+      }
+
+      var orderBtn = li.querySelector('.btn-ordenar');
+      if (orderBtn) {
+        orderBtn.disabled = isSoldOut;
+        orderBtn.innerHTML = isSoldOut
+          ? '<span class="btn-ordenar-icon">🚫</span> Agotado'
+          : '<span class="btn-ordenar-icon">🛍️</span> Ordenar';
+      }
+
+      var toggleBtn = li.querySelector('.btn-vendor-toggle');
+      if (toggleBtn) {
+        toggleBtn.textContent = isSoldOut ? '✅ Activar' : '🚫 Agotar';
+      }
+    });
+
+    if (outOfStockNotice) {
+      if (disabledIngs.length > 0) {
+        outOfStockNotice.innerHTML = '⚠️ <strong>Ingredientes agotados por el momento:</strong> ' +
+          disabledIngs.map(function(s) { return s.replace(/</g, '&lt;'); }).join(', ');
+        outOfStockNotice.style.display = 'block';
+      } else {
+        outOfStockNotice.style.display = 'none';
+      }
+    }
+
+    if (modalOutOfStockNotice) {
+      if (disabledIngs.length > 0) {
+        modalOutOfStockNotice.innerHTML = '⚠️ <strong>Ingredientes agotados hoy:</strong> ' +
+          disabledIngs.map(function(s) { return s.replace(/</g, '&lt;'); }).join(', ');
+        modalOutOfStockNotice.style.display = 'block';
+      } else {
+        modalOutOfStockNotice.style.display = 'none';
+      }
+    }
+
+    if (vendorSummaryText) {
+      vendorSummaryText.textContent =
+        disabledItems.length + (disabledItems.length === 1 ? ' artículo agotado' : ' artículos agotados') +
+        ' · ' +
+        disabledIngs.length + (disabledIngs.length === 1 ? ' ingrediente agotado' : ' ingredientes agotados');
+    }
+  }
+
+  function renderIngredientsGrid() {
+    if (!ingGrid) return;
+    var allIngs = getAllIngredients();
+    var disabledIngs = getDisabledIngredients();
+
+    ingGrid.innerHTML = '';
+    allIngs.forEach(function(ing) {
+      var isOut = disabledIngs.indexOf(ing) !== -1;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'vendor-ing-chip' + (isOut ? ' is-out' : '');
+      btn.setAttribute('data-ingredient', ing);
+      btn.textContent = (isOut ? '🚫 ' : '✅ ') + ing;
+      ingGrid.appendChild(btn);
+    });
+  }
+
+  function openIngModal() {
+    if (!ingModal) return;
+    renderIngredientsGrid();
+    ingModal.classList.add('is-active');
+    ingModal.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('modal-open');
+  }
+
+  function closeIngModal() {
+    if (!ingModal) return;
+    ingModal.classList.remove('is-active');
+    ingModal.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('modal-open');
+  }
+
+  if (btnToggleVendor) {
+    btnToggleVendor.addEventListener('click', function() {
+      if (document.body.classList.contains('vendor-mode-active')) {
+        setVendorModeActive(false);
+        return;
+      }
+      var pin = window.prompt('Ingresa el PIN de tendero para gestionar disponibilidad (PIN: 1234):');
+      if (pin === null) return;
+      if (pin.trim() === VENDOR_PIN) {
+        setVendorModeActive(true);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        alert('PIN incorrecto.');
+      }
+    });
+  }
+
+  if (btnExitVendor) {
+    btnExitVendor.addEventListener('click', function() {
+      setVendorModeActive(false);
+    });
+  }
+
+  if (btnOpenIngModal) {
+    btnOpenIngModal.addEventListener('click', openIngModal);
+  }
+  if (btnCloseIngModal) {
+    btnCloseIngModal.addEventListener('click', closeIngModal);
+  }
+  if (ingModal) {
+    ingModal.addEventListener('click', function(e) {
+      if (e.target === ingModal) closeIngModal();
+    });
+  }
+
+  if (ingGrid) {
+    ingGrid.addEventListener('click', function(e) {
+      var chip = e.target.closest('.vendor-ing-chip');
+      if (!chip) return;
+      var ing = chip.getAttribute('data-ingredient');
+      var disabledIngs = getDisabledIngredients();
+      var idx = disabledIngs.indexOf(ing);
+      if (idx === -1) disabledIngs.push(ing);
+      else disabledIngs.splice(idx, 1);
+      writeJsonArray(DISABLED_INGREDIENTS_KEY, disabledIngs);
+      renderIngredientsGrid();
+      applyVendorState();
+    });
+  }
+
+  function addCustomIngredient() {
+    if (!customIngInput) return;
+    var val = customIngInput.value.trim();
+    if (!val) return;
+    var custom = readJsonArray(CUSTOM_INGREDIENTS_KEY);
+    if (DEFAULT_INGREDIENTS.indexOf(val) === -1 && custom.indexOf(val) === -1) {
+      custom.push(val);
+      writeJsonArray(CUSTOM_INGREDIENTS_KEY, custom);
+    }
+    var disabledIngs = getDisabledIngredients();
+    if (disabledIngs.indexOf(val) === -1) {
+      disabledIngs.push(val);
+      writeJsonArray(DISABLED_INGREDIENTS_KEY, disabledIngs);
+    }
+    customIngInput.value = '';
+    renderIngredientsGrid();
+    applyVendorState();
+  }
+
+  if (btnAddCustomIng) {
+    btnAddCustomIng.addEventListener('click', addCustomIngredient);
+  }
+  if (customIngInput) {
+    customIngInput.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addCustomIngredient();
+      }
+    });
+  }
+
+  if (btnEnableAll) {
+    btnEnableAll.addEventListener('click', function() {
+      if (confirm('¿Reactivar todos los artículos e ingredientes agotados?')) {
+        writeJsonArray(DISABLED_ITEMS_KEY, []);
+        writeJsonArray(DISABLED_INGREDIENTS_KEY, []);
+        applyVendorState();
+        if (ingModal && ingModal.classList.contains('is-active')) {
+          renderIngredientsGrid();
+        }
+      }
+    });
+  }
+
+  document.addEventListener('click', function(e) {
+    var toggleBtn = e.target.closest('.btn-vendor-toggle');
+    if (!toggleBtn) return;
+    var li = toggleBtn.closest('li[data-item-key]');
+    if (!li) return;
+    var key = li.getAttribute('data-item-key');
+    var disabledItems = getDisabledItems();
+    var idx = disabledItems.indexOf(key);
+    if (idx === -1) disabledItems.push(key);
+    else disabledItems.splice(idx, 1);
+    writeJsonArray(DISABLED_ITEMS_KEY, disabledItems);
+    applyVendorState();
+  });
+
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && ingModal && ingModal.classList.contains('is-active')) {
+      closeIngModal();
+    }
+  });
+
+  initMenuItemsForVendor();
+  applyVendorState();
+  try {
+    if (sessionStorage.getItem(VENDOR_SESSION_KEY) === '1') {
+      setVendorModeActive(true);
+    }
+  } catch (e) {}
 })();
