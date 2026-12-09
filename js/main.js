@@ -132,7 +132,7 @@ document.addEventListener('click', function(e) {
 
   // Funciones de formateo y almacenamiento
   function parsePrice(priceStr) {
-    if (!priceStr) return 0;
+    if (!priceStr || priceStr.indexOf('$') === -1) return 0;
     var digits = priceStr.replace(/[^\d]/g, '');
     var num = parseInt(digits, 10);
     return isNaN(num) ? 0 : num;
@@ -148,6 +148,11 @@ document.addEventListener('click', function(e) {
       if (saved) {
         cart = JSON.parse(saved);
         if (!Array.isArray(cart)) cart = [];
+        cart.forEach(function(item) {
+          if (item && item.priceStr && item.priceStr.indexOf('$') === -1) {
+            item.rawPriceNum = 0;
+          }
+        });
       }
     } catch (e) {
       cart = [];
@@ -172,6 +177,19 @@ document.addEventListener('click', function(e) {
     }, 0);
   }
 
+  function hasVariablePriceInCart() {
+    return cart.some(function(item) {
+      return !(item.rawPriceNum > 0);
+    });
+  }
+
+  function formatCartTotal(total) {
+    if (hasVariablePriceInCart()) {
+      return total > 0 ? formatPrice(total) + ' + según sabor' : 'El precio varía según el sabor';
+    }
+    return formatPrice(total);
+  }
+
   // Cargar datos previos del cliente
   try {
     var savedName = localStorage.getItem('osly_customer_name');
@@ -188,7 +206,7 @@ document.addEventListener('click', function(e) {
   function updateCartUI() {
     var count = getCartCount();
     var total = getCartTotal();
-    var totalFormatted = formatPrice(total);
+    var totalFormatted = formatCartTotal(total);
 
     // Navbar badge
     if (navCartBadge) {
@@ -251,9 +269,13 @@ document.addEventListener('click', function(e) {
 
     var html = '';
     cart.forEach(function(item, idx) {
-      var itemSubtotal = item.rawPriceNum > 0 
-        ? formatPrice(item.rawPriceNum * item.qty) 
-        : item.priceStr + (item.qty > 1 ? ' (x' + item.qty + ')' : '');
+      var isVariablePrice = !(item.rawPriceNum > 0);
+      var unitPriceLabel = isVariablePrice
+        ? 'El precio varía según el sabor (' + escapeHtml(item.priceStr) + ')'
+        : escapeHtml(item.priceStr) + ' c/u';
+      var itemSubtotal = !isVariablePrice
+        ? formatPrice(item.rawPriceNum * item.qty)
+        : 'Según el sabor' + (item.qty > 1 ? ' (x' + item.qty + ')' : '');
 
       var chips = '';
       if (item.sauceText) {
@@ -268,7 +290,7 @@ document.addEventListener('click', function(e) {
           '<div class="cart-item-top">' +
             '<div class="cart-item-title-wrap">' +
               '<h4 class="cart-item-name">' + escapeHtml(item.name) + '</h4>' +
-              '<span class="cart-item-unit-price">' + escapeHtml(item.priceStr) + ' c/u</span>' +
+              '<span class="cart-item-unit-price">' + unitPriceLabel + '</span>' +
             '</div>' +
             '<button type="button" class="cart-item-remove-btn" data-action="remove" data-index="' + idx + '" title="Eliminar este artículo">🗑️</button>' +
           '</div>' +
@@ -334,7 +356,11 @@ document.addEventListener('click', function(e) {
     // Actualizar vista del modal
     if (customModalTitle) customModalTitle.textContent = cleanName;
     if (customModalCategory) customModalCategory.textContent = category;
-    if (customModalPrice) customModalPrice.textContent = price;
+    if (customModalPrice) {
+      customModalPrice.textContent = tempDish.rawPriceNum > 0
+        ? price
+        : 'El precio varía según el sabor (' + price + ')';
+    }
     if (customModalDesc) {
       customModalDesc.textContent = desc;
       customModalDesc.style.display = desc ? 'block' : 'none';
@@ -396,11 +422,13 @@ document.addEventListener('click', function(e) {
     if (tempDish.rawPriceNum > 0) {
       subtotalText = formatPrice(tempDish.rawPriceNum * tempDish.qty);
     } else {
-      subtotalText = tempDish.priceStr + (tempDish.qty > 1 ? ' (x' + tempDish.qty + ')' : '');
+      subtotalText = 'El precio varía según el sabor' + (tempDish.qty > 1 ? ' (x' + tempDish.qty + ')' : '');
     }
     if (customDishSubtotal) customDishSubtotal.textContent = subtotalText;
     if (btnAddToCartText) {
-      btnAddToCartText.textContent = 'Añadir al pedido · ' + subtotalText;
+      btnAddToCartText.textContent = tempDish.rawPriceNum > 0
+        ? 'Añadir al pedido · ' + subtotalText
+        : 'Añadir al pedido · Según sabor';
     }
   }
 
@@ -688,7 +716,7 @@ document.addEventListener('click', function(e) {
 
       var totalCount = getCartCount();
       var totalSum = getCartTotal();
-      var totalText = formatPrice(totalSum);
+      var totalText = formatCartTotal(totalSum);
 
       // CONSTRUCCIÓN DEL MENSAJE COMPLETO DE WHATSAPP
       var lines = [];
@@ -708,7 +736,7 @@ document.addEventListener('click', function(e) {
             itemLine += ' (' + item.priceStr + ' c/u)';
           }
         } else {
-          itemLine += ' - ' + item.priceStr;
+          itemLine += ' - El precio varía según el sabor (' + item.priceStr + ')';
         }
         lines.push(itemLine);
 
@@ -807,4 +835,60 @@ document.addEventListener('click', function(e) {
   // Inicializar estado del carrito al cargar
   loadCart();
   updateCartUI();
+})();
+
+// ==========================================
+// LIGHTBOX PARA AMPLIAR IMÁGENES AL CLIC / TOQUE
+// ==========================================
+(function() {
+  var lightboxModal = document.getElementById('imageLightboxModal');
+  var lightboxImg = document.getElementById('imageLightboxImg');
+  var lightboxCaption = document.getElementById('imageLightboxCaption');
+  var btnCloseLightbox = document.getElementById('btnCloseImageLightbox');
+
+  if (!lightboxModal || !lightboxImg) return;
+
+  function openLightbox(src, alt) {
+    if (!src) return;
+    lightboxImg.src = src;
+    lightboxImg.alt = alt || '';
+    if (lightboxCaption) {
+      lightboxCaption.textContent = alt || '';
+      lightboxCaption.style.display = alt ? 'block' : 'none';
+    }
+    lightboxModal.classList.add('is-active');
+    lightboxModal.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('modal-open');
+  }
+
+  function closeLightbox() {
+    lightboxModal.classList.remove('is-active');
+    lightboxModal.setAttribute('aria-hidden', 'true');
+    lightboxImg.src = '';
+    var customOpen = document.getElementById('customDishModal');
+    var cartOpen = document.getElementById('cartModal');
+    if ((!customOpen || !customOpen.classList.contains('is-active')) &&
+        (!cartOpen || !cartOpen.classList.contains('is-active'))) {
+      document.body.classList.remove('modal-open');
+    }
+  }
+
+  document.addEventListener('click', function(e) {
+    var img = e.target.closest('.m-banner, .m-thumb');
+    if (img) {
+      e.preventDefault();
+      e.stopPropagation();
+      openLightbox(img.src, img.alt);
+      return;
+    }
+    if (e.target === lightboxModal || e.target.closest('#btnCloseImageLightbox')) {
+      closeLightbox();
+    }
+  });
+
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && lightboxModal.classList.contains('is-active')) {
+      closeLightbox();
+    }
+  });
 })();

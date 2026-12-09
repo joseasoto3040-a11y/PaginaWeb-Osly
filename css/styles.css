@@ -27,6 +27,9 @@ h1, h2, h3, h4 { font-family: Fredoka, system-ui, sans-serif; font-weight: 700; 
 .nav-drop-list::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
 .nav-drop-item { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; color: #eee; text-decoration: none; font-size: 15px; font-weight: 600; border-radius: 10px; transition: background 0.15s, color 0.15s; }
 .nav-drop-item:hover { background: rgba(253,198,43,0.16); color: #FDC62B; }
+.nav-drop-label { display: flex; align-items: center; gap: 10px; }
+.nav-thumb { width: 28px; height: 28px; border-radius: 8px; object-fit: cover; border: 1.5px solid #FDC62B; flex-shrink: 0; }
+.nav-thumb-placeholder { width: 28px; height: 28px; border-radius: 8px; background: #252525; border: 1px solid #444; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
 .nav-drop-divider { height: 1px; background: #2a2a2a; margin: 12px 0 10px; }
 .nav-drop-btn-wa { display: flex; align-items: center; justify-content: center; background: #FDC62B; color: #0d0d0d; font-weight: 700; font-size: 14px; padding: 10px 16px; border-radius: 999px; text-decoration: none; transition: filter 0.15s; }
 .nav-drop-btn-wa:hover { filter: brightness(1.1); }
@@ -39,6 +42,10 @@ details.m[open] { border-color: #FDC62B; background: #191919; box-shadow: 0 12px
 details.m summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px; user-select: none; outline: none; }
 details.m summary::-webkit-details-marker { display: none; }
 details.m summary h3 { font-size: 26px; color: #FDC62B; margin: 0; display: flex; align-items: center; gap: 10px; }
+.m-summary-left { display: flex; align-items: center; gap: 14px; }
+.m-thumb { width: 48px; height: 48px; border-radius: 14px; object-fit: cover; border: 2px solid #FDC62B; flex-shrink: 0; background: #222; transition: transform 0.2s ease; }
+details.m summary:hover .m-thumb { transform: scale(1.06); }
+.m-thumb-placeholder { width: 48px; height: 48px; border-radius: 14px; background: #252525; border: 2px solid #3a3a3a; display: inline-flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0; }
 .badge-count { font-family: Figtree, system-ui, sans-serif; font-size: 12px; font-weight: 700; background: #272727; color: #b5b5b5; border-radius: 999px; padding: 3px 10px; vertical-align: middle; letter-spacing: 0.3px; }
 details.m[open] .badge-count { background: rgba(253, 198, 43, 0.18); color: #FDC62B; }
 .chevron-icon { width: 34px; height: 34px; border-radius: 50%; background: #252525; color: #FDC62B; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), background 0.2s ease, color 0.2s ease; flex-shrink: 0; }
@@ -48,6 +55,10 @@ details.m[open]:hover { border-color: #FDC62B; }
 details.m summary:hover h3 { filter: brightness(1.1); }
 .m-body { margin-top: 16px; padding-top: 10px; border-top: 1px dashed #2e2e2e; animation: mSlideDown 0.22s ease; }
 @keyframes mSlideDown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+.m-banner-wrap { width: 100%; max-height: 360px; border-radius: 18px; overflow: hidden; margin-bottom: 16px; border: 1px solid #333; background: #111; box-shadow: 0 4px 14px rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; cursor: zoom-in; }
+.m-banner { width: 100%; height: auto; max-height: 360px; object-fit: contain; display: block; transition: transform 0.35s ease; }
+.m-banner-wrap:hover .m-banner { transform: scale(1.02); }
+.m-thumb { cursor: zoom-in; }
 .m h4 { font-size: 22px; color: #FDC62B; margin: 22px 0 8px; font-family: Fredoka, system-ui, sans-serif; }
 .m ul { list-style: none; margin: 0; padding: 0; }
 /* Artículos de la carta */
@@ -1305,4 +1316,81 @@ textarea.form-control {
     font-size: 14px;
     min-height: 44px;
   }
+}
+
+/* Lightbox para ampliar imágenes al hacer clic o tocar */
+.img-lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.92);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.22s ease, visibility 0.22s ease;
+}
+.img-lightbox-backdrop.is-active {
+  opacity: 1;
+  visibility: visible;
+}
+.img-lightbox-content {
+  position: relative;
+  max-width: 96vw;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  transform: scale(0.95);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.img-lightbox-backdrop.is-active .img-lightbox-content {
+  transform: scale(1);
+}
+.img-lightbox-img {
+  max-width: 94vw;
+  max-height: 82vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 16px;
+  border: 2px solid #FDC62B;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.9);
+  background: #111;
+}
+.img-lightbox-caption {
+  margin: 0;
+  color: #f5f5f5;
+  font-family: Fredoka, system-ui, sans-serif;
+  font-size: 17px;
+  text-align: center;
+}
+.img-lightbox-close {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #222;
+  border: 2px solid #FDC62B;
+  color: #FDC62B;
+  font-size: 26px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 3001;
+  transition: background 0.15s, color 0.15s, transform 0.15s;
+}
+.img-lightbox-close:hover {
+  background: #FDC62B;
+  color: #0d0d0d;
+  transform: scale(1.06);
 }
