@@ -1,7 +1,11 @@
 # Imágenes de la carta
 
 Guarda cada foto en la ruta indicada (formato `.jpg`, recomendado cuadrada, ~400×400 px).
-Si cambias el nombre o la extensión, edita el `src` en `index.html`. Mientras no exista el archivo, se ve el recuadro vacío.
+Las fotos de la carta son opcionales: un plato sin foto simplemente no muestra recuadro. Para agregar la foto de un plato, guarda el archivo en la ruta indicada y añade dentro de su `<li>`, antes de `<div class="item-info">`, esta línea:
+
+`<figure class="item-img has-img"><img src="assets/menu/CATEGORIA/ARCHIVO.jpg" alt="Nombre del plato" width="88" height="88" loading="lazy" decoding="async"></figure>`
+
+Comprime las fotos (máx. ~1000 px de lado y ~100 KB) para que la página cargue rápido con datos móviles.
 
 
 ## hamburguesas

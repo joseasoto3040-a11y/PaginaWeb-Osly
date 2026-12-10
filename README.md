@@ -1,29 +1,24 @@
-## OslyWeb
+# Osly · Carta digital y pedidos por WhatsApp
 
-This is a design mockup created in a visual design tool, exported as a
-standalone page. Treat it as a REFERENCE MOCKUP, not production code:
-the markup and inline styles carry the design's precise values — colors,
-font sizes, spacing, radii, shadows, layout — which an implementation
-should replicate faithfully in its own components and styling system
-rather than copy wholesale.
+Sitio estático (HTML + CSS + JS, sin dependencias ni build). Se puede publicar gratis en Netlify, Vercel o Cloudflare Pages arrastrando la carpeta.
 
-## Contents
+## Estructura
+- `index.html`: contenido de la carta (platos y precios) y modales de pedido.
+- `css/styles.css`: estilos. `js/main.js`: carrito y mensaje de WhatsApp. `js/extras.js`: horario, buscador, accesibilidad y medición.
+- `assets/menu/<categoria>/<plato>.jpg`: fotos. Ver `LEEME-imagenes.md`.
 
-- `Opcion2.dc.html` — the artboard (a Design Component: an `<x-dc>`
-  template + a small logic class). The values to replicate live in its
-  inline `style="…"` attributes and the `<helmet><style>` block.
-- `assets/` — files uploaded to the design (images, fonts, media)
-- `support.js`, `vendor/react*.js` — the runtime that renders the
-  component in a browser; not part of the design.
+## Cosas que el negocio cambia con frecuencia
+- **Precios y platos:** editar `index.html` (el precio va en `<u>$20.000</u>`; el carrito lo lee de ahí).
+- **Horario:** `CONFIG` al inicio de `js/extras.js` (usa siempre hora de Colombia). Si un día no abren, poner `closedToday: true` y volver a subir el sitio. Cambiar también el texto del pie de página en `index.html`.
+- **Número de WhatsApp:** buscar `573127848305` en `index.html` y `js/main.js`.
 
-## Uploaded files
+## Antes de publicar
+1. En `<head>` de `index.html`, cambiar `og:image` por la URL absoluta (`https://tudominio.com/assets/og-image.png`) y agregar `og:url`. Sin esto, WhatsApp/Instagram no muestran la imagen al compartir.
+2. Confirmar el horario real (hoy figura "por confirmar") y los barrios con domicilio.
+3. Generar el QR con la URL final.
 
-Images, fonts and media uploaded to the design are written once each under
-`assets/` — 1 in this export — and the exported files refer to them there. A
-reference a script puts together while the page runs (for example
-`"/_blob/" + id`) is not rewritten and does not load from this folder.
+## Medición opcional
+`js/extras.js` envía eventos (`select_dish`, `add_to_cart`, `view_cart`, `order_sent`, `whatsapp_click`) a Google Analytics (`gtag`) o Plausible **solo si** agregas su snippet en `index.html`. Sin snippet no hace nada.
 
-## Viewing
-
-Serve the folder (e.g. `python3 -m http.server`) and open `Opcion2.dc.html`;
-some browsers block the scripts over file://.
+## Límites conocidos (por diseño, sin servidor)
+El carrito vive en el navegador de cada cliente. No hay panel para marcar platos agotados ni cambiar precios en vivo; eso requiere una base de datos con login real (Supabase/Firebase). No guardar PINs ni claves en el código del navegador.
