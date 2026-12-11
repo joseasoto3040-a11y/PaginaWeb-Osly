@@ -95,7 +95,16 @@ document.addEventListener('click', function(e) {
 
   // Elementos DOM - Formulario de Checkout
   var cartDeliveryAddressGroup = document.getElementById('cartDeliveryAddressGroup');
+  var cartDeliveryLocationGroup = document.getElementById('cartDeliveryLocationGroup');
+  var btnGetCurrentLocation = document.getElementById('btnGetCurrentLocation');
+  var cartLocationStatus = document.getElementById('cartLocationStatus');
+  var cartLocationPreview = document.getElementById('cartLocationPreview');
+  var cartLocationMapFrame = document.getElementById('cartLocationMapFrame');
+  var cartLocationCoords = document.getElementById('cartLocationCoords');
+  var cartLocationMapsLink = document.getElementById('cartLocationMapsLink');
+  var cartInputLocationRef = document.getElementById('cartLocationReference');
   var cartInputAddress = document.getElementById('cartAddress');
+  var currentGeoLocation = null;
   var cartInputName = document.getElementById('cartCustomerName');
   var cartInputPhone = document.getElementById('cartCustomerPhone');
   var cartInputCashAmount = document.getElementById('cartCashAmount');
@@ -517,10 +526,7 @@ document.addEventListener('click', function(e) {
     if (cartSuccessScreen) cartSuccessScreen.style.display = 'none';
 
     // Sincronizar estado de radios
-    var radioDomicilio = document.querySelector('input[name="cartDeliveryType"][value="domicilio"]');
-    if (radioDomicilio && radioDomicilio.checked && cartDeliveryAddressGroup) {
-      cartDeliveryAddressGroup.style.display = 'block';
-    }
+    syncDeliveryTypeVisibility();
     syncRadioCards('cartDeliveryType');
     syncRadioCards('cartPaymentMethod');
 
@@ -626,19 +632,108 @@ document.addEventListener('click', function(e) {
     });
   }
 
+  function setLocationStatus(message, stateClass) {
+    if (!cartLocationStatus) return;
+    cartLocationStatus.textContent = message;
+    cartLocationStatus.className = 'location-status-text' + (stateClass ? ' ' + stateClass : '');
+  }
+
+  function syncDeliveryTypeVisibility() {
+    var selected = document.querySelector('input[name="cartDeliveryType"]:checked');
+    var value = selected ? selected.value : 'domicilio';
+    if (cartDeliveryAddressGroup) {
+      cartDeliveryAddressGroup.style.display = (value === 'domicilio') ? 'block' : 'none';
+    }
+    if (cartDeliveryLocationGroup) {
+      cartDeliveryLocationGroup.style.display = (value === 'ubicacion') ? 'block' : 'none';
+    }
+  }
+
+  function requestUserLocation() {
+    if (!('geolocation' in navigator)) {
+      setLocationStatus('Tu navegador no soporta geolocalización. Usa "Envío a domicilio".', 'is-error');
+      return;
+    }
+
+    if (btnGetCurrentLocation) {
+      btnGetCurrentLocation.disabled = true;
+      btnGetCurrentLocation.textContent = '⏳ Solicitando...';
+    }
+    setLocationStatus('Solicitando permiso para acceder a tu ubicación actual...', 'is-loading');
+
+    navigator.geolocation.getCurrentPosition(
+      function(position) {
+        var lat = Number(position.coords.latitude.toFixed(6));
+        var lng = Number(position.coords.longitude.toFixed(6));
+        var accuracy = Math.round(position.coords.accuracy || 0);
+        var mapsUrl = 'https://www.google.com/maps?q=' + lat + ',' + lng;
+        var embedUrl = 'https://maps.google.com/maps?q=' + lat + ',' + lng + '&z=16&output=embed';
+
+        currentGeoLocation = {
+          lat: lat,
+          lng: lng,
+          accuracy: accuracy,
+          mapsUrl: mapsUrl
+        };
+
+        if (cartLocationMapFrame) cartLocationMapFrame.src = embedUrl;
+        if (cartLocationMapsLink) cartLocationMapsLink.href = mapsUrl;
+        if (cartLocationCoords) {
+          cartLocationCoords.textContent = 'Lat: ' + lat + ', Lng: ' + lng + (accuracy ? ' (±' + accuracy + 'm)' : '');
+        }
+        if (cartLocationPreview) cartLocationPreview.style.display = 'block';
+
+        setLocationStatus('¡Ubicación lista! Se enviará tu enlace de Google Maps con el pedido.', 'is-success');
+        if (cartFormError) {
+          cartFormError.style.display = 'none';
+          cartFormError.textContent = '';
+        }
+
+        if (btnGetCurrentLocation) {
+          btnGetCurrentLocation.disabled = false;
+          btnGetCurrentLocation.textContent = '🔄 Actualizar ubicación';
+        }
+      },
+      function(err) {
+        var errMsg = 'No se pudo obtener tu ubicación.';
+        if (err && err.code === 1) {
+          errMsg = 'Permiso denegado. Habilita el permiso de ubicación en tu navegador y vuelve a intentarlo.';
+        } else if (err && err.code === 2) {
+          errMsg = 'Ubicación no disponible en este momento. Verifica tu GPS o conexión.';
+        } else if (err && err.code === 3) {
+          errMsg = 'Se agotó el tiempo al buscar tu ubicación. Intenta nuevamente.';
+        }
+        setLocationStatus(errMsg, 'is-error');
+        if (btnGetCurrentLocation) {
+          btnGetCurrentLocation.disabled = false;
+          btnGetCurrentLocation.textContent = '📡 Reintentar ubicación';
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 12000,
+        maximumAge: 0
+      }
+    );
+  }
+
+  if (btnGetCurrentLocation) {
+    btnGetCurrentLocation.addEventListener('click', function() {
+      requestUserLocation();
+    });
+  }
+
   document.addEventListener('change', function(e) {
     var name = e.target.name;
     if (name === 'customSauceOption') {
       syncRadioCards('customSauceOption');
     } else if (name === 'cartDeliveryType') {
       syncRadioCards('cartDeliveryType');
-      if (cartDeliveryAddressGroup) {
-        if (e.target.value === 'domicilio') {
-          cartDeliveryAddressGroup.style.display = 'block';
-          if (cartInputAddress) cartInputAddress.focus();
-        } else {
-          cartDeliveryAddressGroup.style.display = 'none';
-        }
+      syncDeliveryTypeVisibility();
+      if (e.target.value === 'domicilio') {
+        if (cartInputAddress) cartInputAddress.focus();
+      } else if (e.target.value === 'ubicacion' && !currentGeoLocation) {
+        requestUserLocation();
       }
     } else if (name === 'cartPaymentMethod') {
       syncRadioCards('cartPaymentMethod');
@@ -711,10 +806,17 @@ document.addEventListener('click', function(e) {
       var deliveryRadio = document.querySelector('input[name="cartDeliveryType"]:checked');
       var deliveryType = deliveryRadio ? deliveryRadio.value : 'domicilio';
       var address = cartInputAddress ? cartInputAddress.value.trim() : '';
+      var locationRef = cartInputLocationRef ? cartInputLocationRef.value.trim() : '';
 
       if (deliveryType === 'domicilio' && !address) {
         showCartError('Por favor ingresa la dirección de entrega de tu domicilio.');
         if (cartInputAddress) cartInputAddress.focus();
+        return;
+      }
+
+      if (deliveryType === 'ubicacion' && !currentGeoLocation) {
+        showCartError('Por favor permite el acceso a tu ubicación actual para poder enviarla con tu pedido.');
+        requestUserLocation();
         return;
       }
 
@@ -780,6 +882,12 @@ document.addEventListener('click', function(e) {
       if (deliveryType === 'domicilio') {
         lines.push('🛵 *Tipo de entrega:* Envío a domicilio');
         lines.push('📍 *Dirección de entrega:* ' + address);
+      } else if (deliveryType === 'ubicacion') {
+        lines.push('📍 *Tipo de entrega:* Envío a ubicación actual (GPS)');
+        lines.push('🗺️ *Ubicación Google Maps:* ' + currentGeoLocation.mapsUrl);
+        if (locationRef) {
+          lines.push('🏠 *Referencia:* ' + locationRef);
+        }
       } else {
         lines.push('🛍️ *Tipo de entrega:* Recoger en restaurante (Cra. 9 #4-31)');
       }

@@ -525,8 +525,136 @@ textarea.form-control {
 }
 
 /* Cuadros condicionales */
-.delivery-address-group {
+.delivery-address-group,
+.delivery-location-group {
   transition: all 0.25s ease;
+}
+
+.delivery-options .delivery-card:nth-child(3) {
+  grid-column: 1 / -1;
+}
+
+.location-box {
+  background: #1e1e1e;
+  border: 1.5px solid #333;
+  border-radius: 14px;
+  padding: 14px;
+  animation: fadeInDown 0.2s ease;
+}
+
+.location-box-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.location-box-title {
+  display: block;
+  font-size: 13px;
+  color: #fff;
+  margin-bottom: 3px;
+}
+
+.location-status-text {
+  margin: 0;
+  font-size: 12px;
+  color: #aaa;
+  line-height: 1.35;
+}
+
+.location-status-text.is-loading {
+  color: #FDC62B;
+}
+
+.location-status-text.is-success {
+  color: #4ade80;
+}
+
+.location-status-text.is-error {
+  color: #f87171;
+}
+
+.btn-get-location {
+  background: #FDC62B;
+  color: #111;
+  border: none;
+  border-radius: 10px;
+  padding: 9px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.15s, background 0.2s, opacity 0.2s;
+}
+
+.btn-get-location:hover:not(:disabled) {
+  background: #ffd24d;
+  transform: translateY(-1px);
+}
+
+.btn-get-location:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.location-preview {
+  margin-top: 12px;
+}
+
+.location-map-frame-wrap {
+  width: 100%;
+  height: 170px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid #333;
+  background: #121212;
+}
+
+.location-map-frame-wrap iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.location-preview-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.location-coords-badge {
+  font-size: 11px;
+  color: #bbb;
+  background: #141414;
+  border: 1px solid #2c2c2c;
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.location-maps-link {
+  font-size: 12px;
+  font-weight: 600;
+  color: #FDC62B;
+  text-decoration: none;
+}
+
+.location-maps-link:hover {
+  text-decoration: underline;
+}
+
+.location-ref-wrap {
+  margin-top: 12px;
+}
+
+.location-ref-label {
+  font-size: 12px;
+  margin-bottom: 5px;
 }
 
 .payment-extra-box {

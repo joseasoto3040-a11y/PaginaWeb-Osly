@@ -1188,6 +1188,16 @@
                 </div>
               </div>
             </label>
+            <label class="delivery-card" id="cartCardDeliveryUbicacion">
+              <input type="radio" name="cartDeliveryType" value="ubicacion">
+              <div class="card-content-inner">
+                <span class="card-icon">📍</span>
+                <div class="card-text">
+                  <strong>Enviar mi ubicación actual</strong>
+                  <small>GPS automático con Google Maps</small>
+                </div>
+              </div>
+            </label>
           </div>
         </div>
 
@@ -1206,6 +1216,52 @@
             autocomplete="street-address"
           >
           <small class="form-hint">Indica dirección, barrio o referencias para el domiciliario.</small>
+        </div>
+
+        <!-- 2b. Ubicación actual con Google Maps (condicional para ubicacion) -->
+        <div class="form-group delivery-location-group" id="cartDeliveryLocationGroup" style="display:none;">
+          <div class="location-box">
+            <div class="location-box-header">
+              <div>
+                <strong class="location-box-title">📍 Ubicación actual (Google Maps)</strong>
+                <p id="cartLocationStatus" class="location-status-text">Presiona el botón para permitir el acceso a tu ubicación.</p>
+              </div>
+              <button type="button" id="btnGetCurrentLocation" class="btn-get-location">
+                📡 Obtener ubicación
+              </button>
+            </div>
+
+            <div id="cartLocationPreview" class="location-preview" style="display:none;">
+              <div class="location-map-frame-wrap">
+                <iframe
+                  id="cartLocationMapFrame"
+                  title="Vista previa de tu ubicación en Google Maps"
+                  loading="lazy"
+                  referrerpolicy="no-referrer-when-downgrade"
+                  allowfullscreen
+                ></iframe>
+              </div>
+              <div class="location-preview-actions">
+                <span id="cartLocationCoords" class="location-coords-badge"></span>
+                <a id="cartLocationMapsLink" href="#" target="_blank" rel="noopener noreferrer" class="location-maps-link">
+                  Abrir en Google Maps ↗
+                </a>
+              </div>
+            </div>
+
+            <div class="location-ref-wrap">
+              <label for="cartLocationReference" class="form-label location-ref-label">
+                Referencia adicional <small class="opt">(opcional)</small>
+              </label>
+              <input
+                type="text"
+                id="cartLocationReference"
+                name="locationReference"
+                class="form-control"
+                placeholder="Ej: Casa portón negro, frente al parque, apto 201"
+              >
+            </div>
+          </div>
         </div>
 
         <!-- 3. Datos del cliente (Nombre y Teléfono) -->
